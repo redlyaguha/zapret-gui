@@ -399,6 +399,14 @@ class SettingsPage(QWidget):
         self.btn_skip_app_update = QPushButton("Пропустить версию")
         add_press_effect(self.btn_skip_app_update)
         self.btn_skip_app_update.clicked.connect(lambda _checked=False: self.skip_update_requested.emit())
+        update_action_buttons = (
+            self.btn_install_app_update,
+            self.btn_later_app_update,
+            self.btn_skip_app_update,
+        )
+        update_action_width = max(button.sizeHint().width() for button in update_action_buttons)
+        for button in update_action_buttons:
+            button.setFixedWidth(update_action_width)
         update_actions.addWidget(self.btn_install_app_update)
         update_actions.addWidget(self.btn_later_app_update)
         update_actions.addWidget(self.btn_skip_app_update)

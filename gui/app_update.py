@@ -186,19 +186,53 @@ $NewExe = { _ps_quote(str(new_exe.resolve())) }
 $Backup = { _ps_quote(str(backup)) }
 $Log = { _ps_quote(str(log_file)) }
 $PidToWait = {pid}
+$AppDir = Split-Path -Parent $CurrentExe
 function Write-UpdateLog($Message) {{
   $dir = Split-Path -Parent $Log
   New-Item -ItemType Directory -Path $dir -Force | Out-Null
   Add-Content -Path $Log -Value ("[{{0}}] {{1}}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Message) -Encoding UTF8
 }}
+function Test-ProcessExited($ProcessId) {{
+  try {{
+    $null = Get-Process -Id $ProcessId -ErrorAction Stop
+    return $false
+  }} catch {{
+    return $true
+  }}
+}}
+function Wait-TargetProcessExit($ProcessId) {{
+  $deadline = (Get-Date).AddSeconds(120)
+  while (-not (Test-ProcessExited $ProcessId)) {{
+    if ((Get-Date) -gt $deadline) {{
+      throw "zapret-gui process $ProcessId did not exit before timeout"
+    }}
+    Start-Sleep -Milliseconds 500
+  }}
+}}
+function Wait-FileUnlocked($Path) {{
+  $deadline = (Get-Date).AddSeconds(30)
+  while ($true) {{
+    try {{
+      $stream = [System.IO.File]::Open($Path, 'Open', 'ReadWrite', 'None')
+      $stream.Close()
+      return
+    }} catch {{
+      if ((Get-Date) -gt $deadline) {{
+        throw "Executable is still locked: $Path"
+      }}
+      Start-Sleep -Milliseconds 500
+    }}
+  }}
+}}
 try {{
   Write-UpdateLog "Waiting for zapret-gui process $PidToWait"
-  try {{ Wait-Process -Id $PidToWait -Timeout 30 }} catch {{ Start-Sleep -Seconds 2 }}
+  Wait-TargetProcessExit $PidToWait
+  Wait-FileUnlocked $CurrentExe
   if (Test-Path $Backup) {{ Remove-Item -LiteralPath $Backup -Force }}
   Copy-Item -LiteralPath $CurrentExe -Destination $Backup -Force
   Copy-Item -LiteralPath $NewExe -Destination $CurrentExe -Force
   Write-UpdateLog "Executable replaced"
-  Start-Process -FilePath $CurrentExe
+  Start-Process -FilePath $CurrentExe -WorkingDirectory $AppDir
   Start-Sleep -Seconds 2
   if (Test-Path $Backup) {{ Remove-Item -LiteralPath $Backup -Force }}
 }} catch {{

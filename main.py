@@ -1,6 +1,7 @@
 import sys
 import os
 import ctypes
+import subprocess
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,10 +108,20 @@ def main():
     apply_app_theme(app, config.get("theme", "system"))
     app.setStyleSheet(app_stylesheet(config.get("theme", "system")))
 
+    suppress_admin_prompt = False
+    if config.get("always_run_as_admin", False) and not is_admin():
+        log_app_event("info", "admin", "Automatic administrator restart requested")
+        if restart_as_admin():
+            log_app_event("info", "admin", "Elevated restart launched automatically")
+            return
+        log_app_event("error", "admin", "Automatic administrator restart failed or was cancelled")
+        suppress_admin_prompt = True
+
     window = MainWindow()
     if not startup_tray:
         window.show()
-    QTimer.singleShot(250, lambda: maybe_prompt_admin_restart(window))
+    if not suppress_admin_prompt:
+        QTimer.singleShot(250, lambda: maybe_prompt_admin_restart(window))
     QTimer.singleShot(500, window.maybe_check_app_updates)
     sys.exit(app.exec())
 
@@ -146,11 +157,12 @@ def maybe_prompt_admin_restart(window: MainWindow):
 def restart_as_admin() -> bool:
     if getattr(sys, "frozen", False):
         executable = sys.executable
-        params = " ".join(f'"{arg}"' for arg in sys.argv[1:])
+        args = sys.argv[1:]
     else:
         executable = sys.executable
         script = Path(sys.argv[0]).resolve()
-        params = " ".join([f'"{script}"'] + [f'"{arg}"' for arg in sys.argv[1:]])
+        args = [str(script), *sys.argv[1:]]
+    params = subprocess.list2cmdline(args)
     try:
         result = ctypes.windll.shell32.ShellExecuteW(None, "runas", executable, params, None, 1)
         return result > 32

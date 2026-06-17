@@ -1,5 +1,5 @@
 APP_NAME = "zapret-gui"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 GITHUB_REPO = "redlyaguha/zapret-gui"
 
 
